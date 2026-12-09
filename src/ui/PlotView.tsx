@@ -55,6 +55,8 @@ interface Props {
   zoom: number;
   sheetId: string;
   onPickAxis?: (axis: 'x' | 'y', clientX: number, clientY: number) => void;
+  /** click on the title line: opens the population menu (show another population, move it in the tree) */
+  onPickTitle?: (clientX: number, clientY: number) => void;
   /** shown in the gating view (GatingView.tsx): `item` may be enlarged; the worksheet item has the same id */
   inGatingView?: boolean;
   /** the worksheet size of an enlarged `item`: gate labels are placed as on the worksheet (and so in the figure) */
@@ -201,7 +203,7 @@ function aiGateNotes(ws: Workspace, item: PlotItem): string[] {
 
 const badge: CSSProperties = { font: '600 10px/14px system-ui, sans-serif', height: 14, borderRadius: 7, color: '#ffffff', userSelect: 'none', whiteSpace: 'nowrap' };
 
-export function PlotView({ item, zoom, sheetId, onPickAxis, inGatingView, labelLayoutSize }: Props) {
+export function PlotView({ item, zoom, sheetId, onPickAxis, onPickTitle, inGatingView, labelLayoutSize }: Props) {
   const ws = useStore((s) => s.ws);
   const activeSampleId = useStore((s) => s.ui.activeSampleId);
   const selectedPopId = useStore((s) => s.ui.selectedPopId);
@@ -682,6 +684,13 @@ export function PlotView({ item, zoom, sheetId, onPickAxis, inGatingView, labelL
       }
       return;
     }
+    // title zone -> population menu
+    const tb = g.titleBox;
+    if (onPickTitle && tb && x >= tb.x && x <= tb.x + tb.w && y >= tb.y && y <= tb.y + tb.h) {
+      e.stopPropagation();
+      onPickTitle(e.clientX, e.clientY);
+      return;
+    }
     // axis title zones -> parameter picker
     const fr = g.frame;
     const fs = item.options.fontSize * (96 / 72);
@@ -778,7 +787,9 @@ export function PlotView({ item, zoom, sheetId, onPickAxis, inGatingView, labelL
     if (full !== hoverTitle) setHoverTitle(full);
     const fr = g.frame;
     const fs = item.options.fontSize * (96 / 72);
-    const onAxisTitle = (x >= fr.x && x <= fr.x + fr.w && y > fr.y + fr.h + fs * 1.3) || (!isHist && x < fr.x - fs * 3.4 && y >= fr.y && y <= fr.y + fr.h);
+    const tb = g.titleBox;
+    const onTitle = !!onPickTitle && !!tb && x >= tb.x && x <= tb.x + tb.w && y >= tb.y && y <= tb.y + tb.h;
+    const onAxisTitle = onTitle || (x >= fr.x && x <= fr.x + fr.w && y > fr.y + fr.h + fs * 1.3) || (!isHist && x < fr.x - fs * 3.4 && y >= fr.y && y <= fr.y + fr.h);
     const grabBody = hit?.part === 'body' && hit.shape.popId === selectedPopId && hit.shape.kind !== 'quadrant' && hit.shape.kind !== 'split';
     setCursor(
       hit?.part === 'handle'

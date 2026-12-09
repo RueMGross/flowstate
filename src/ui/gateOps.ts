@@ -661,6 +661,32 @@ export function pasteGates(parentId: string | null): Population[] {
   return made.filter((p) => p.parentId === parentId);
 }
 
+/**
+ * Copy a population with its subpopulations under `parentId` (null: all events) in one step, without touching the
+ * gate clipboard: the Ctrl / Alt drop in the population tree. Returns the new top-level populations.
+ */
+export function duplicateGatesUnder(popId: string, parentId: string | null): Population[] {
+  const st = useStore.getState();
+  const ws = st.ws;
+  const clip = collectGates(ws, popId, true);
+  if (!clip) return [];
+  if (parentId && !popById(ws, parentId)) return [];
+  const notes: string[] = [];
+  const made = cloneGates(ws, clip, parentId, { notes });
+  if (!made.length) {
+    st.toast(`Nothing was copied: ${notes.join('; ') || 'the gate cannot be used here'}.`, 'error');
+    return [];
+  }
+  st.update((w) => {
+    w.populations.push(...made);
+  });
+  const where = parentId ? `'${popById(ws, parentId)?.name}'` : 'All Events';
+  st.toast(`Copied ${clip.label} under ${where}${notes.length ? `, with changes: ${notes.join('; ')}` : ''}`, notes.length ? 'info' : 'success', {
+    duration: notes.length ? 12000 : undefined,
+  });
+  return made.filter((p) => p.parentId === parentId);
+}
+
 export function populationLabel(ws: Workspace, id: string): string {
   if (id === 'root') return 'All Events';
   return popById(ws, id)?.name ?? '?';

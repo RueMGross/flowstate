@@ -66,6 +66,8 @@ export interface PlotGeometry {
   layers: ResolvedLayer[];
   gates: GateShape[];
   hasData: boolean;
+  /** where the title was drawn (item coordinates), for the click zone that opens the population menu; absent: no title */
+  titleBox?: Box;
   primaryPop: string;
   primarySample: string | null;
   /** display -> pixel */
@@ -1040,6 +1042,10 @@ function renderPlotBody(p: Painter, item: PlotItem, w: number, h: number, env: R
     const bst: TextStyle = { ...textSt, weight: 'bold' };
     const t = placeTitle(title, fr.x + fr.w / 2, fr.w + 2 * Math.min(fr.x, w - fr.x - fr.w) * 0.85, w, ty, bst, panelLetterBox(ws, item.id));
     p.text(t.x, ty, t.text, { ...bst, size: t.size, align: 'center', baseline: 'alphabetic' });
+    // the whole title line is clickable, at least as wide as the frame (an empty title still has a zone)
+    const tw = measureRich(t.text, { ...bst, size: t.size });
+    const tx = Math.min(fr.x, t.x);
+    geom.titleBox = { x: tx, y: ty - t.size, w: Math.max(fr.w, t.x + tw - tx), h: t.size * 1.35 };
   }
   const missing = primary ? [item.xParam, ...(isHist ? [] : [item.yParam])].filter((ch) => !engine.raw(ws, primary.sampleId, ch)) : [];
   const computing = primary ? missing.filter((ch) => engine.isPending(ws, primary.sampleId, ch)) : [];

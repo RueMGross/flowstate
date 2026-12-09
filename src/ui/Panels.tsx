@@ -5,8 +5,9 @@ import { popChildren, uid, type PlotItem, type Population, type Workspace } from
 import { popNotApplicableReason, scopeLabel, scopeOwner, scopeTag } from '../core/scope';
 import { setPlotPopulation } from '../render/plot';
 import { copyGatesToGroup, setPopScope } from '../state/scopeOps';
-import { deletePopulation, newPlotItem, pickDefaultChannels, relinkSample, removeSamples, useStore } from '../state/store';
-import { copyGates, gateClipLabel, onGateClip, pasteGates } from './gateOps';
+import { deletePopulation, movePopulation, movePopulationReason, newPlotItem, pickDefaultChannels, relinkSample, removeSamples, useStore } from '../state/store';
+import { copyGates, duplicateGatesUnder, gateClipLabel, onGateClip, pasteGates } from './gateOps';
+import { PopulationMenu } from './PopPicker';
 import { Icon } from './icons';
 import { addPlotAt, populationPlotSpec } from './layoutOps';
 import { openPopulationPlot } from './popPlot';
@@ -38,10 +39,23 @@ function selectedPlot(): { sheetId: string; plot: PlotItem } | null {
   return plots.length === 1 ? { sheetId: sheet.id, plot: plots[0] } : null;
 }
 
+/**
+ * What is being dragged right now. A drop target may not read dataTransfer while the pointer moves over it (only on
+ * drop), so the population tree keeps the dragged population here to tell valid drop targets from invalid ones.
+ */
+let dragging: { type: 'sample' | 'population'; id: string } | null = null;
+
+/** The population being dragged, or null (All Events cannot be moved, so it is not one). */
+function draggedPop(): string | null {
+  return dragging?.type === 'population' && dragging.id !== 'root' ? dragging.id : null;
+}
+
 function setDrag(e: DragEvent, type: 'sample' | 'population', id: string) {
   e.dataTransfer.setData(DND_TYPE, JSON.stringify({ type, id }));
   e.dataTransfer.setData('text/plain', id);
-  e.dataTransfer.effectAllowed = 'copy';
+  // populations can be dropped on the worksheet (copy: show in a plot) and in the tree (move: another parent)
+  e.dataTransfer.effectAllowed = type === 'population' && id !== 'root' ? 'copyMove' : 'copy';
+  dragging = { type, id };
 }
 
 /** Samples being dragged within the sample list (to change their order), while a drag from the list is under way. */
@@ -606,6 +620,10 @@ export function PopulationPanel() {
   const [editing, setEditing] = useState<string | null>(null);
   const [val, setVal] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [moveMenu, setMoveMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  // the row the dragged population is over: 'why' is null when it can be dropped there
+  const [dropOn, setDropOn] = useState<{ id: string; copy: boolean; why: string | null } | null>(null);
+  const expand = useRef<{ id: string; timer: number } | null>(null);
   const [showAll, setShowAllState] = useState(readShowAll);
   const treeRef = useRef<HTMLDivElement>(null);
   const cancelRename = useRef(false);
@@ -636,6 +654,59 @@ export function PopulationPanel() {
   };
   useEffect(() => () => window.clearTimeout(renameTimer.current), []);
 
+  // why the dragged population cannot be dropped on a row (null: it can); a copy may go anywhere a move may not cycle
+  const dropWhy = (src: string, targetId: string, copy: boolean): string | null => {
+    const parent = targetId === 'root' ? null : targetId;
+    const sp = ws.populations.find((x) => x.id === src);
+    if (!sp) return 'The population no longer exists';
+    if (copy) return null; // a copy is new populations: it can go anywhere, also below the original
+    if ((sp.parentId ?? null) === parent) return `'${sp.name}' is already here`;
+    return movePopulationReason(ws, src, parent);
+  };
+  const clearExpand = () => {
+    if (expand.current) window.clearTimeout(expand.current.timer);
+    expand.current = null;
+  };
+  useEffect(() => clearExpand, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const dragOver = (e: DragEvent, id: string) => {
+    const src = draggedPop();
+    if (!src) return; // samples and All Events are not hierarchy drags
+    const copy = e.altKey || e.ctrlKey;
+    const why = dropWhy(src, id, copy);
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = why ? 'none' : copy ? 'copy' : 'move';
+    if (dropOn?.id !== id || dropOn.copy !== copy || dropOn.why !== why) setDropOn({ id, copy, why });
+    // a collapsed branch opens while the population rests on it, so deeper levels can be reached in one drag
+    if (!why && collapsed[id] && expand.current?.id !== id) {
+      clearExpand();
+      expand.current = { id, timer: window.setTimeout(() => setCollapsed((c) => ({ ...c, [id]: false })), 700) };
+    } else if (expand.current && expand.current.id !== id) clearExpand();
+  };
+  const drop = (e: DragEvent, id: string) => {
+    const src = draggedPop();
+    setDropOn(null);
+    clearExpand();
+    if (!src) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const copy = e.altKey || e.ctrlKey;
+    const parent = id === 'root' ? null : id;
+    const why = dropWhy(src, id, copy);
+    dragging = null;
+    if (why) {
+      st.toast(why, 'info');
+      return;
+    }
+    if (copy) {
+      const made = duplicateGatesUnder(src, parent);
+      if (made[0]) pick(made[0].id);
+    } else if (movePopulation(src, parent)) {
+      setCollapsed((c) => ({ ...c, [id]: false }));
+      pick(src);
+    }
+  };
+
   const row = (p: Population | null, depth: number) => {
     const id = p?.id ?? 'root';
     const kids = popChildren(ws, p ? p.id : null).filter(shown);
@@ -659,9 +730,19 @@ export function PopulationPanel() {
           aria-selected={on}
           aria-level={depth + 1}
           aria-expanded={kids.length ? !isCollapsed : undefined}
-          className={`prow${selected === p?.id ? ' on' : ''}${on ? ' cur' : ''}${na ? ' na' : ''}`}
+          className={`prow${selected === p?.id ? ' on' : ''}${on ? ' cur' : ''}${na ? ' na' : ''}${dropOn?.id === id ? (dropOn.why ? ' dropbad' : dropOn.copy ? ' dropcopy' : ' dropok') : ''}`}
           draggable
           onDragStart={(e) => setDrag(e, 'population', id)}
+          onDragEnd={() => {
+            dragging = null;
+            setDropOn(null);
+            clearExpand();
+          }}
+          onDragOver={(e) => dragOver(e, id)}
+          onDragLeave={() => {
+            if (dropOn?.id === id) setDropOn(null);
+          }}
+          onDrop={(e) => drop(e, id)}
           onClick={(e) => {
             const wasSelected = !!p && selected === p.id;
             pick(p?.id ?? null);
@@ -683,8 +764,8 @@ export function PopulationPanel() {
           }}
           title={
             p
-              ? `${p.name}: ${p.gate.type} gate${p.overrides && Object.keys(p.overrides).length ? ' (sample-specific variants)' : ''}${p.scope ? `\nApplies to ${scopeLabel(ws, p.scope)}` : ''}${why ? `\nNot applicable to the active sample: ${why}` : ''}\nDouble-click: show in a plot · F2: rename`
-              : 'All events · double-click: show in a plot'
+              ? `${p.name}: ${p.gate.type} gate${p.overrides && Object.keys(p.overrides).length ? ' (sample-specific variants)' : ''}${p.scope ? `\nApplies to ${scopeLabel(ws, p.scope)}` : ''}${why ? `\nNot applicable to the active sample: ${why}` : ''}\nDouble-click: show in a plot · F2: rename\nDrag onto another population to move it there (hold Ctrl or Alt to copy it)`
+              : 'All events · double-click: show in a plot · drop a population here to move it to the top level'
           }
         >
           <span className="indent" style={{ width: indentPx(depth) + 14 }}>
@@ -820,9 +901,25 @@ export function PopulationPanel() {
         </button>
       </div>
       <FlowJoNotice />
-      <div ref={treeRef} className="pane-body ptree" tabIndex={0} role="tree" aria-label="Populations" aria-activedescendant={'prow-' + (selected ?? 'root')} onKeyDown={onKey}>
+      <div
+        ref={treeRef}
+        className="pane-body ptree"
+        tabIndex={0}
+        role="tree"
+        aria-label="Populations"
+        aria-activedescendant={'prow-' + (selected ?? 'root')}
+        onKeyDown={onKey}
+        onDragOver={(e) => dragOver(e, 'root')}
+        onDragLeave={() => setDropOn(null)}
+        onDrop={(e) => drop(e, 'root')}
+      >
         {row(null, 0)}
-        {ws.populations.length === 0 && <div className="empty-note">Draw a gate on a plot to create populations. Drag a population onto a plot to show or overlay it; double-click it to open a plot.</div>}
+        {ws.populations.length === 0 && (
+          <div className="empty-note">
+            Draw a gate on a plot to create populations. Drag a population onto a plot to show or overlay it; double-click it to open a plot. Drag it onto another population here to
+            move it under that one.
+          </div>
+        )}
         {hiddenN > 0 && (
           <div className="ptree-note">
             {hiddenN} population{hiddenN > 1 ? 's do' : ' does'} not apply to this sample.{' '}
@@ -832,7 +929,8 @@ export function PopulationPanel() {
           </div>
         )}
       </div>
-      {menu && <PopMenu menu={menu} onClose={() => setMenu(null)} onRename={rename} />}
+      {menu && <PopMenu menu={menu} onClose={() => setMenu(null)} onRename={rename} onMove={(id, x, y) => setMoveMenu({ id, x, y })} />}
+      {moveMenu && <PopulationMenu x={moveMenu.x} y={moveMenu.y} popId={moveMenu.id} modes={['move']} heading={`Move '${ws.populations.find((p) => p.id === moveMenu.id)?.name ?? ''}'`} onClose={() => setMoveMenu(null)} />}
     </div>
   );
 }
@@ -858,7 +956,17 @@ function FlowJoNotice() {
   );
 }
 
-function PopMenu({ menu, onClose, onRename }: { menu: { x: number; y: number; id: string }; onClose: () => void; onRename: (id: string) => void }) {
+function PopMenu({
+  menu,
+  onClose,
+  onRename,
+  onMove,
+}: {
+  menu: { x: number; y: number; id: string };
+  onClose: () => void;
+  onRename: (id: string) => void;
+  onMove: (id: string, x: number, y: number) => void;
+}) {
   const ws = useStore((s) => s.ws);
   const ui = useStore((s) => s.ui);
   const st = useStore.getState();
@@ -919,6 +1027,11 @@ function PopMenu({ menu, onClose, onRename }: { menu: { x: number; y: number; id
         Add % parent to table
       </button>
       {pop && <button onClick={() => onRename(menu.id)}>Rename</button>}
+      {pop && (
+        <button title="Put this population (with its subpopulations) under another parent; dragging it onto that population does the same" onClick={() => onMove(menu.id, menu.x, menu.y)}>
+          Move under…
+        </button>
+      )}
       {(pop || clip) && <hr />}
       {pop && (
         <button title="Copy this gate to paste it under another population" onClick={() => copyGates(menu.id, false)}>

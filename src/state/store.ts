@@ -9,6 +9,7 @@ import {
   GATE_COLORS,
   newWorksheet,
   gateParams,
+  popById,
   popDescendants,
   uid,
   type Layer,
@@ -28,7 +29,7 @@ import { flowJoChannelRenames, renameWorkspaceChannels } from '../core/flowjo';
 import { applyRenames, autoNameRenames, changedLabelChannels } from '../core/naming';
 import { defaultScaleFor, isScatterOrTime, isTimeChannel, positiveLogScaleFor, type ScaleDef } from '../core/transforms';
 import { instrumentKeyOf, instrumentScaleKey, sampleInstrument } from '../core/instruments';
-import { inScopeChain } from '../core/scope';
+import { gateGroupOf, inScopeChain, popNotApplicableReason } from '../core/scope';
 import { gateEvalScales } from '../core/gating';
 import { bodyPt, headerLines } from '../render/figstyle';
 import { assignPlates, plateInputOf, type Placement } from '../core/plate';
@@ -2106,6 +2107,94 @@ export function deletePopulation(id: string, opts: { quiet?: boolean } = {}) {
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const text = `Deleted '${pop.name}'${subs > 0 ? ` and ${plural(subs, 'subpopulation')}` : ''}${bools.size ? ` (incl. ${plural(bools.size, 'Boolean gate')} that used it)` : ''}`;
   st.toast(text, 'info', { action: undoAction(useStore.getState().ws) });
+}
+
+/** Every population the evaluation of `id` needs: its ancestors and the operands of Boolean gates, recursively. */
+function popNeeds(ws: Workspace, id: string): Set<string> {
+  const out = new Set<string>();
+  const stack: (string | null)[] = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    if (!cur || cur === 'root' || out.has(cur)) continue;
+    out.add(cur);
+    const p = popById(ws, cur);
+    if (!p) continue;
+    stack.push(p.parentId);
+    for (const g of [p.gate, ...Object.values(p.overrides ?? {})]) if (g.type === 'bool') for (const o of g.operands) stack.push(o.replace(/^!/, ''));
+  }
+  out.delete(id);
+  return out;
+}
+
+/**
+ * Why population `id` cannot be moved under `parentId` (null / 'root': All Events), or null when the move is allowed.
+ * A population cannot land on itself, below itself, or under a population whose own gate needs it (Boolean gates):
+ * those are cycles. A move to the parent it already has is allowed (it does nothing).
+ */
+export function movePopulationReason(ws: Workspace, id: string, parentId: string | null): string | null {
+  const pop = popById(ws, id);
+  if (!pop) return 'The population no longer exists';
+  if (!parentId || parentId === 'root') return null;
+  const target = popById(ws, parentId);
+  if (!target) return 'The target population no longer exists';
+  const moving = new Set<string>();
+  for (const p of gateGroupOf(ws, pop)) {
+    moving.add(p.id);
+    popDescendants(ws, p.id).forEach((d) => moving.add(d));
+  }
+  if (target.id === id) return `'${pop.name}' cannot be its own parent`;
+  if (moving.has(target.id)) return `'${target.name}' lies below '${pop.name}'`;
+  for (const dep of popNeeds(ws, target.id)) if (moving.has(dep)) return `'${target.name}' is gated on '${popById(ws, dep)?.name ?? dep}', which would then sit below it`;
+  return null;
+}
+
+/**
+ * Move a population with its subpopulations under another parent ('root' / null: All Events). The regions of a
+ * quadrant or split gate move together. The gate geometry is kept, so the population is now cut out of the new
+ * parent's events and its counts change. A name a new sibling already has gets a number. Shows a toast with Undo.
+ * Returns whether anything moved.
+ */
+export function movePopulation(id: string, parentId: string | null, opts: { quiet?: boolean } = {}): boolean {
+  const st = useStore.getState();
+  const ws = st.ws;
+  const pop = popById(ws, id);
+  if (!pop) return false;
+  const parent = parentId === 'root' ? null : parentId;
+  if ((pop.parentId ?? null) === parent) return false;
+  const why = movePopulationReason(ws, id, parent);
+  if (why) {
+    if (!opts.quiet) st.toast(why, 'error');
+    return false;
+  }
+  const ids = gateGroupOf(ws, pop).map((p) => p.id);
+  const taken = new Set(ws.populations.filter((p) => (p.parentId ?? null) === parent && !ids.includes(p.id)).map((p) => p.name));
+  const renamed: string[] = [];
+  st.update((w) => {
+    for (const gid of ids) {
+      const p = w.populations.find((x) => x.id === gid);
+      if (!p) continue;
+      p.parentId = parent;
+      if (taken.has(p.name)) {
+        let k = 2;
+        while (taken.has(`${p.name} ${k}`)) k++;
+        const nn = `${p.name} ${k}`;
+        renamed.push(`'${p.name}' \u2192 '${nn}'`);
+        p.name = nn;
+      }
+      taken.add(p.name);
+    }
+  });
+  if (opts.quiet) return true;
+  const after = useStore.getState();
+  const where = parent ? `'${popById(after.ws, parent)?.name ?? ''}'` : 'All Events';
+  const what = ids.length > 1 ? `${ids.length} regions of '${pop.name}'` : `'${pop.name}'`;
+  const na = after.ui.activeSampleId ? popNotApplicableReason(after.ws, after.ui.activeSampleId, id) : null;
+  const note = renamed.length ? ` (renamed ${renamed.join(', ')})` : '';
+  st.toast(`Moved ${what} under ${where}${note}${na ? `; it does not apply to the active sample now: ${na}` : ''}`, na ? 'info' : 'success', {
+    action: undoAction(after.ws),
+    duration: na ? 12000 : undefined,
+  });
+  return true;
 }
 
 /** Remove samples from the workspace (event data stay in memory so the removal can be undone). */

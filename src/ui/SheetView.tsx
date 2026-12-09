@@ -14,6 +14,7 @@ import { PlotView } from './PlotView';
 import { hexToRgb } from '../render/colormaps';
 import { ContextMenu } from './widgets';
 import { ChannelMenu } from './ChannelPicker';
+import { PlotTitleMenu } from './PopPicker';
 import { showPanel } from './shell';
 
 export { addStatsBelow, copyAsImage, copyItems, deleteItems, duplicateItems, pasteItems, reorder } from './layoutOps';
@@ -201,6 +202,7 @@ export function SheetView({ readOnly }: { readOnly?: boolean } = {}) {
   const [guides, setGuides] = useState<{ v: number[]; h: number[]; gaps?: Rect[] }>({ v: [], h: [] });
   const [dropOn, setDropOn] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ itemId: string; axis: 'x' | 'y'; x: number; y: number } | null>(null);
+  const [titleMenu, setTitleMenu] = useState<{ itemId: string; x: number; y: number } | null>(null);
   const [editingText, setEditingText] = useState<string | null>(null);
   const [draftText, setDraftText] = useState<TextItem | null>(null);
   const [ctx, setCtx] = useState<{ x: number; y: number; itemId: string } | null>(null);
@@ -832,7 +834,7 @@ export function SheetView({ readOnly }: { readOnly?: boolean } = {}) {
               onDrop={(e) => dropOnItem(e, it)}
             >
               {it.kind === 'plot' ? (
-                <PlotView item={it} zoom={zoom} sheetId={sheet.id} onPickAxis={(axis, x, y) => setPicker({ itemId: it.id, axis, x, y })} />
+                <PlotView item={it} zoom={zoom} sheetId={sheet.id} onPickAxis={(axis, x, y) => setPicker({ itemId: it.id, axis, x, y })} onPickTitle={(x, y) => setTitleMenu({ itemId: it.id, x, y })} />
               ) : it.kind === 'text' ? (
                 editingText === it.id ? (
                   <TextEditor item={{ ...it, color: textColorOf(it, sheet) }} sheet={sheet} zoom={zoom} family={ws.style.fontFamily} onDone={() => setEditingText(null)} />
@@ -877,6 +879,7 @@ export function SheetView({ readOnly }: { readOnly?: boolean } = {}) {
         </div>
       </div>
       {picker && <ParamPicker picker={picker} sheet={sheet} onClose={() => setPicker(null)} />}
+      {titleMenu && <PlotTitleMenu at={titleMenu} sheetId={sheet.id} onClose={() => setTitleMenu(null)} />}
       {ctx && <ItemMenu ctx={ctx} sheet={sheet} onClose={() => setCtx(null)} />}
       {sheet.items.length === 0 && !draftText && (
         <div className="sheet-empty">

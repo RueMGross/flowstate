@@ -8,6 +8,7 @@ import { channelDisplayName, popById, type PlotItem } from '../core/model';
 import { useStore, type Tool } from '../state/store';
 import { Icon } from './icons';
 import { PlotView } from './PlotView';
+import { PlotTitleMenu } from './PopPicker';
 import { ParamPicker, RenameBox } from './SheetView';
 
 /** Open the gating view on a plot of the active sheet (selects it). */
@@ -55,6 +56,7 @@ export function GatingView() {
   const ui = useStore((s) => s.ui);
   const win = useWindowSize();
   const [picker, setPicker] = useState<{ itemId: string; axis: 'x' | 'y'; x: number; y: number } | null>(null);
+  const [titleMenu, setTitleMenu] = useState<{ itemId: string; x: number; y: number } | null>(null);
   const sheet = ws.worksheets.find((w) => w.id === ui.activeSheetId) ?? ws.worksheets[0];
   const item = ui.gatingItemId ? (sheet?.items.find((i) => i.id === ui.gatingItemId) as PlotItem | undefined) : undefined;
   const plots = (sheet?.items.filter((i) => i.kind === 'plot') ?? []) as PlotItem[];
@@ -126,7 +128,7 @@ export function GatingView() {
         <div className="gv-body">
           {/* the page color behind the plot: a plot with an automatic or transparent background takes its text color from the page */}
           <div className="item gv-plot" style={{ width: W, height: H, background: sheet.pageColor ?? '#ffffff' }}>
-            <PlotView item={shown} zoom={zf} sheetId={sheet.id} inGatingView labelLayoutSize={{ w: item.w, h: item.h }} onPickAxis={(axis, x, y) => setPicker({ itemId: item.id, axis, x, y })} />
+            <PlotView item={shown} zoom={zf} sheetId={sheet.id} inGatingView labelLayoutSize={{ w: item.w, h: item.h }} onPickAxis={(axis, x, y) => setPicker({ itemId: item.id, axis, x, y })} onPickTitle={(x, y) => setTitleMenu({ itemId: item.id, x, y })} />
             {rename && rename.itemId === item.id && <RenameBox payload={{ ...rename, x: rename.x - item.x, y: rename.y - item.y }} zoom={zf} />}
           </div>
         </div>
@@ -158,6 +160,7 @@ export function GatingView() {
         </div>
       </div>
       {picker && <ParamPicker picker={picker} sheet={sheet} onClose={() => setPicker(null)} />}
+      {titleMenu && <PlotTitleMenu at={titleMenu} sheetId={sheet.id} onClose={() => setTitleMenu(null)} />}
     </div>
   );
 }

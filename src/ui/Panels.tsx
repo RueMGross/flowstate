@@ -16,6 +16,7 @@ import { sampleSplit, ShellIcon, useLayout } from './shell';
 import { PlatePanel } from './PlateView';
 import { setWells } from '../state/plateOps';
 import { shortWell } from '../core/plate';
+import { dropSamples, moveSamples, sortableCount, sortSamples, SORT_LABELS, type SampleSortKey } from '../state/sampleOrder';
 
 export { ContextMenu };
 
@@ -42,6 +43,11 @@ function setDrag(e: DragEvent, type: 'sample' | 'population', id: string) {
   e.dataTransfer.setData('text/plain', id);
   e.dataTransfer.effectAllowed = 'copy';
 }
+
+/** Samples being dragged within the sample list (to change their order), while a drag from the list is under way. */
+let reorderDrag: string[] | null = null;
+
+const SORT_KEYS: SampleSortKey[] = ['name', 'nameDesc', 'time', 'file', 'well', 'reverse'];
 
 /**
  * Group filter chips: one row that scrolls sideways (wheel or drag), so many groups never squeeze the sample list; when
@@ -135,6 +141,8 @@ export function SamplePanel({ onOpen }: { onOpen: () => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [val, setVal] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const st = useStore.getState();
   const group = ws.groups.find((g) => g.id === filter);
   const list = group ? ws.samples.filter((s) => group.sampleIds.includes(s.id)) : ws.samples;
@@ -169,6 +177,21 @@ export function SamplePanel({ onOpen }: { onOpen: () => void }) {
     return dup;
   }, [ws.samples]);
   const mode = useLayout((s) => s.sampleView);
+  const groupId = group ? group.id : null;
+  /** Where a drag over the list would put the samples: before / after the row under the pointer (below the rows: last). */
+  const dropTarget = (e: React.DragEvent): { id: string; after: boolean } | null => {
+    const row = (e.target as HTMLElement).closest?.('[data-sample-id]') as HTMLElement | null;
+    if (row?.dataset.sampleId) {
+      const r = row.getBoundingClientRect();
+      return { id: row.dataset.sampleId, after: e.clientY > r.top + r.height / 2 };
+    }
+    const last = list[list.length - 1];
+    return last ? { id: last.id, after: true } : null;
+  };
+  const endReorder = () => {
+    reorderDrag = null;
+    setDropAt(null);
+  };
 
   return (
     <div className="pane samples-pane" style={{ flex: `0 0 ${Math.round(split * 1000) / 10}%` }}>
@@ -182,6 +205,19 @@ export function SamplePanel({ onOpen }: { onOpen: () => void }) {
             <Icon.plate />
           </button>
         </span>
+        <button
+          className="icon-btn"
+          title="Sort the samples (or drag them in the list; Alt+Shift+↑ / ↓ moves the selected ones)"
+          aria-label="Sort samples"
+          aria-haspopup="menu"
+          disabled={list.length < 2}
+          onClick={(e) => {
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setSortMenu({ x: r.left, y: r.bottom + 2 });
+          }}
+        >
+          <Icon.sort />
+        </button>
         <button
           className="icon-btn"
           title="Add a plot of the active sample to the worksheet (or drag the sample onto the page)"
@@ -209,7 +245,15 @@ export function SamplePanel({ onOpen }: { onOpen: () => void }) {
         onKeyDown={(e) => {
           // keys handled here never reach the worksheet shortcuts (no nudging plots while browsing samples)
           const ids = list.map((s) => s.id);
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+          if (e.altKey && e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End')) {
+            // Alt+Shift+arrows: move the selected samples (Alt+Shift+Home / End: to the top / bottom)
+            e.preventDefault();
+            e.stopPropagation();
+            if (!selection.length) return;
+            moveSamples(selection, e.key === 'ArrowUp' ? 'up' : e.key === 'ArrowDown' ? 'down' : e.key === 'Home' ? 'top' : 'bottom', groupId);
+            const el = e.currentTarget;
+            requestAnimationFrame(() => el.querySelector(`[data-sample-id="${CSS.escape(active ?? selection[0])}"]`)?.scrollIntoView({ block: 'nearest' }));
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
             e.preventDefault();
             e.stopPropagation();
             const i = ids.indexOf(active ?? '');
@@ -233,6 +277,24 @@ export function SamplePanel({ onOpen }: { onOpen: () => void }) {
             setVal(ws.samples.find((x) => x.id === active)?.name ?? '');
           }
         }}
+        onDragOver={(e) => {
+          if (!reorderDrag) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          const t = dropTarget(e);
+          if (t && (t.id !== dropAt?.id || t.after !== dropAt?.after)) setDropAt(t);
+        }}
+        onDragLeave={(e) => {
+          if (reorderDrag && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
+        }}
+        onDrop={(e) => {
+          if (!reorderDrag) return;
+          e.preventDefault();
+          const t = dropTarget(e);
+          const ids = reorderDrag;
+          endReorder();
+          if (t) dropSamples(ids, t.id, t.after, groupId);
+        }}
       >
         {ws.samples.length === 0 && (
           <div className="empty-note">
@@ -247,9 +309,16 @@ export function SamplePanel({ onOpen }: { onOpen: () => void }) {
               key={s.id}
               data-sample-id={s.id}
               aria-selected={selected(s.id)}
-              className={`srow${active === s.id ? ' on' : selected(s.id) ? ' sel' : ''}${loaded ? '' : ' missing'}`}
-              draggable={loaded}
-              onDragStart={(e) => setDrag(e, 'sample', s.id)}
+              className={`srow${active === s.id ? ' on' : selected(s.id) ? ' sel' : ''}${loaded ? '' : ' missing'}${dropAt?.id === s.id ? (dropAt.after ? ' drop-after' : ' drop-before') : ''}`}
+              draggable
+              onDragStart={(e) => {
+                // onto a sheet: a plot of the sample (loaded ones); within the list: the samples change places
+                if (loaded) setDrag(e, 'sample', s.id);
+                else e.dataTransfer.setData('text/plain', s.name);
+                e.dataTransfer.effectAllowed = loaded ? 'copyMove' : 'move';
+                reorderDrag = targets(s.id);
+              }}
+              onDragEnd={endReorder}
               onClick={(e) => click(e, s.id)}
               onDoubleClick={() => {
                 setEditing(s.id);
@@ -362,6 +431,23 @@ export function SamplePanel({ onOpen }: { onOpen: () => void }) {
               <hr />
             </>
           )}
+          {list.length > 1 && (
+            <>
+              <button title="Alt+Shift+↑" onClick={() => moveSamples(targets(menu.id), 'up', groupId)}>
+                Move up
+              </button>
+              <button title="Alt+Shift+↓" onClick={() => moveSamples(targets(menu.id), 'down', groupId)}>
+                Move down
+              </button>
+              <button title="Alt+Shift+Home" onClick={() => moveSamples(targets(menu.id), 'top', groupId)}>
+                Move to top
+              </button>
+              <button title="Alt+Shift+End" onClick={() => moveSamples(targets(menu.id), 'bottom', groupId)}>
+                Move to bottom
+              </button>
+              <hr />
+            </>
+          )}
           <button onClick={() => st.setUI({ dialog: { kind: 'keywords', payload: { sampleId: menu.id } } })}>Keywords…</button>
           <button title="Put the sample(s) in a well of a plate (several: filled by rows or columns)" onClick={() => st.setUI({ dialog: { kind: 'setWell', payload: { sampleIds: targets(menu.id) } } })}>
             Set well…
@@ -413,6 +499,44 @@ export function SamplePanel({ onOpen }: { onOpen: () => void }) {
           <button style={{ color: 'var(--danger)' }} onClick={() => removeSamples(targets(menu.id))}>
             Remove from workspace
           </button>
+        </ContextMenu>
+      )}
+      {sortMenu && (
+        <ContextMenu x={sortMenu.x} y={sortMenu.y} onClose={() => setSortMenu(null)}>
+          <div className="menu-note">{group ? `Sort the samples of “${group.name}” by` : 'Sort the samples by'}</div>
+          {SORT_KEYS.map((k) => {
+            const ids = list.map((x) => x.id);
+            const n = sortableCount(ws.samples, ids, k);
+            const off = k !== 'reverse' && n === 0;
+            const tip =
+              k === 'time'
+                ? off
+                  ? 'The files do not say when they were acquired ($DATE / $BTIM)'
+                  : `From $DATE and $BTIM of the FCS files${n < ids.length ? ` (${ids.length - n} without them go last)` : ''}`
+                : k === 'well'
+                  ? off
+                    ? 'No sample has a well'
+                    : 'Plate, then row by row (A1, A2, ...); samples without a well go last'
+                  : undefined;
+            const btn = (
+              <button
+                key={k}
+                disabled={off}
+                title={tip}
+                onClick={() => {
+                  setSortMenu(null);
+                  sortSamples(k, groupId);
+                }}
+              >
+                {SORT_LABELS[k]}
+              </button>
+            );
+            return k === 'reverse' ? [<hr key="sep" />, btn] : btn;
+          })}
+          <hr />
+          <div className="menu-note">
+            Or drag samples in the list. Alt+Shift+↑ / ↓ moves the selected ones. Tables, charts and batch layouts follow this order.
+          </div>
         </ContextMenu>
       )}
     </div>

@@ -1,3 +1,15 @@
+# FlowState 0.10.6-beta
+
+**Download:** `flowstate-standalone.html` below (double-click to open; works offline).
+
+## New
+
+- Sample order: drag samples in the sample list to change their order, or right-click them for Move up / Move down /
+  Move to top / Move to bottom (keyboard: Alt+Shift+↑ / ↓). The sort button above the list sorts the samples by name,
+  acquisition time ($DATE / $BTIM of the files), file name, or plate and well, or reverses the order. Statistics tables,
+  charts and batch layouts follow the order; with a group shown, only its samples change places. Every change can be
+  undone
+
 # FlowState 0.10.5-beta
 
 **Download:** `flowstate-standalone.html` below (double-click to open; works offline).

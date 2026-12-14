@@ -87,6 +87,7 @@ export const Icon = {
   layers: () => S([<path key="a" d="M12 3l9 5-9 5-9-5z" />, <path key="b" d="M3 13l9 5 9-5" />]),
   gate: () => S([<path key="a" d="M4 4v16h16" />, <path key="b" d="M8 15l3-7 7 2-2 6z" />]),
   sun: () => S([<circle key="a" cx="12" cy="12" r="4" />, <path key="b" d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5" />]),
+  sort: () => S([<path key="a" d="M7 4v15M4 16l3 3 3-3" />, <path key="b" d="M13 6h7M13 11h5M13 16h3" />]),
   moon: () => S([<path key="a" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />]),
   xml: () => S([<path key="a" d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />]),
   down: () => S([<path key="a" d="M6 9l6 6 6-6" />]),

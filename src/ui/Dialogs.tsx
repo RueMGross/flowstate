@@ -1409,6 +1409,15 @@ export const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
     ],
   },
   {
+    group: 'Sample list',
+    keys: [
+      ['↑ / ↓', 'Previous / next sample'],
+      ['Alt+Shift+↑ / ↓', 'Move the selected samples up / down (Alt+Shift+Home / End: to the top / bottom)'],
+      ['Drag a sample', 'Move it in the list (onto the worksheet: a plot of it)'],
+      ['Enter / double-click', 'Rename the sample'],
+    ],
+  },
+  {
     group: 'Plate (sample panel: Plate, and the Plates tab)',
     keys: [
       ['Click', 'Select the well (its sample becomes active)'],

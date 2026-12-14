@@ -3914,3 +3914,21 @@ button.info-tip:focus-visible {
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* a line of explanation in a menu (e.g. the sample sort menu) */
+.menu-note {
+  padding: 4px 12px;
+  max-width: 260px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+/* where dragged samples will go in the sample list */
+.samples-pane .srow.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.samples-pane .srow.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}

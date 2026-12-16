@@ -9,11 +9,12 @@ import { renderPlot } from '../render/plot';
 import { useStore } from '../state/store';
 import { exportMatrixFile, importMatrixFiles } from '../io/files';
 import { Icon } from './icons';
+import { openAi, SparkIcon } from './ai/shared';
 import { Check, Modal, Sel, Seg } from './widgets';
 import { MiddleText } from './MiddleText';
 
 /** Measured fluorescence detectors (Area) of the loaded samples; computed (derived) channels are never compensated. */
-function fluorChannels(ws: Workspace) {
+export function fluorChannels(ws: Workspace) {
   const seen = new Set<string>();
   for (const s of ws.samples) for (const c of s.channels) seen.add(c.name);
   return [...seen].filter((c) => !isScatterOrTime(c) && !/-[HW]$/i.test(c) && !isDerivedChannel(ws, c));
@@ -36,6 +37,14 @@ export function mergeSpillover(base: Pick<CompDef, 'channels' | 'matrix'> | null
     }),
   );
   return { channels, matrix, kept: base.channels.filter((c) => !comp.channels.includes(c)) };
+}
+
+/** Matrix computed values are merged into by default: the one most samples use, else an acquisition matrix, else none. */
+export function defaultBaseMatrixId(ws: Workspace): string {
+  const counts = new Map<string, number>();
+  for (const s of ws.samples) if (s.compId && ws.compensations.some((c) => c.id === s.compId)) counts.set(s.compId, (counts.get(s.compId) ?? 0) + 1);
+  const used = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return used ?? ws.compensations.find((c) => c.source === 'file')?.id ?? 'none';
 }
 
 export function CompView() {
@@ -108,6 +117,14 @@ export function CompView() {
               )}
               <button className="btn sm" onClick={() => st.setUI({ dialog: { kind: 'compWizard' } })} disabled={!ws.samples.length}>
                 <Icon.wand /> From controls
+              </button>
+              <button
+                className="btn sm"
+                onClick={() => void openAi('comp')}
+                disabled={!ws.samples.length}
+                title="Find the single-stained controls, compute the matrix and check it: residual over- or undercompensation per detector, acquisition settings, and an AI review of those numbers"
+              >
+                <SparkIcon /> Check with AI
               </button>
               <button
                 className="btn sm"
@@ -381,12 +398,7 @@ function CompWizard({ onClose, onCreated }: { onClose: () => void; onCreated: (i
   const [population, setPopulation] = useState(() => ws.populations.find((p) => p.parentId === null && p.gate.type !== 'bool')?.id ?? 'root');
   const [method, setMethod] = useState<'regression' | 'median'>('regression');
   // matrix the computed values are merged into: the one most samples use, else an acquisition matrix, else none
-  const [baseId, setBaseId] = useState<string>(() => {
-    const counts = new Map<string, number>();
-    for (const s of ws.samples) if (s.compId && ws.compensations.some((c) => c.id === s.compId)) counts.set(s.compId, (counts.get(s.compId) ?? 0) + 1);
-    const used = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-    return used ?? ws.compensations.find((c) => c.source === 'file')?.id ?? 'none';
-  });
+  const [baseId, setBaseId] = useState<string>(() => defaultBaseMatrixId(ws));
   const base = baseId === 'none' ? null : ws.compensations.find((c) => c.id === baseId) ?? null;
   const assigned = [...new Set(Object.values(assign).filter(Boolean))];
   const keptDet = base ? base.channels.filter((c) => !assigned.includes(c)) : [];

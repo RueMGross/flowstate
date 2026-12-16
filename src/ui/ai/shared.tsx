@@ -5,7 +5,7 @@ import { aiErrorMessage, getProvider, toAiError, type AiProvider } from '../../a
 import { useAiSettings } from '../../ai/settings';
 import { useStore } from '../../state/store';
 
-export type AiView = 'help' | 'analysis' | 'experiment' | 'gate' | 'strategy' | 'markers' | 'writer' | 'check';
+export type AiView = 'help' | 'analysis' | 'experiment' | 'gate' | 'strategy' | 'markers' | 'writer' | 'check' | 'comp';
 
 export const AI_TITLES: Record<AiView, string> = {
   help: 'How do I …',
@@ -16,6 +16,7 @@ export const AI_TITLES: Record<AiView, string> = {
   markers: 'Marker labels',
   writer: 'Methods & legend',
   check: 'Check analysis',
+  comp: 'Check compensation',
 };
 
 export const useAiPanel = create<{

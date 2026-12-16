@@ -6,6 +6,7 @@ import { useStore } from '../../state/store';
 import { Icon } from '../icons';
 import { AiSettingsDialog } from './AiSettings';
 import { AnalysisView } from './AnalysisView';
+import { CompCheckView } from './CompCheckView';
 import { CheckView, ExperimentView, MarkersView, WriterView } from './DocViews';
 import { GateView, StrategyView } from './GateViews';
 import { HelpView } from './HelpView';
@@ -35,6 +36,7 @@ function AiPanel({ view }: { view: AiView }) {
     markers: <MarkersView provider={provider} />,
     writer: <WriterView provider={provider} />,
     check: <CheckView provider={provider} />,
+    comp: <CompCheckView provider={provider} />,
   };
   // data-ag-keep: pressing in the panel does not commit a pending auto gate preview
   return (
@@ -86,6 +88,7 @@ const ICONS: Record<AiView | 'settings', ReactNode> = {
   markers: <Icon.axis />,
   writer: <Icon.text />,
   check: <Icon.eye />,
+  comp: <Icon.wand />,
   settings: <Icon.gear />,
 };
 
@@ -98,6 +101,7 @@ const TIPS: Record<AiView, string> = {
   markers: 'Suggest marker labels from the FCS keywords and a pasted panel',
   writer: 'Draft a MIFlowCyt-style methods paragraph or a figure legend',
   check: 'Review the plots and counts of this sheet for common gating problems',
+  comp: 'Find the single-stained controls, compute the spillover matrix and check it: what is still over- or undercompensated, whether the controls were acquired like the samples, and what the matrix does not cover',
 };
 
 /** Content of the ribbon's AI tab. */
@@ -121,7 +125,10 @@ export function AiRibbonGroups() {
       </Group>
       <Group label="Panel">{btn('markers', 'Marker labels')}</Group>
       <Group label="Write">{btn('writer', 'Methods & legend')}</Group>
-      <Group label="Review">{btn('check', 'Check analysis')}</Group>
+      <Group label="Review">
+        {btn('check', 'Check analysis')}
+        {btn('comp', 'Check compensation')}
+      </Group>
       <Group label="Assistant">
         <RBtn icon={ICONS.settings} label="AI settings" title="Provider, key, what is sent, privacy" onClick={() => useStore.getState().setUI({ dialog: { kind: 'aiSettings' } })} />
         <span className="ai-note" style={{ alignSelf: 'center', maxWidth: 170, fontSize: 11, lineHeight: 1.3 }}>

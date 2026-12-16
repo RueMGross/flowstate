@@ -8,10 +8,25 @@ export interface ControlSpec {
   channel: string; // primary detector
 }
 
+export interface ControlDetail {
+  channel: string;
+  sampleId: string;
+  nPos: number;
+  nNeg: number;
+  threshold: number;
+  /** events (indices into the sample's channel arrays) used as positives, and as negatives */
+  posIdx: Uint32Array;
+  negIdx: Uint32Array;
+  /** sample the negatives come from: the unstained control, or the control itself */
+  negSampleId: string;
+  /** the spillover row before negative values were clamped to 0 (a negative value points at a problem) */
+  rawRow: number[];
+}
+
 export interface AutoCompResult {
   channels: string[];
   matrix: number[][];
-  details: { channel: string; sampleId: string; nPos: number; nNeg: number; threshold: number }[];
+  details: ControlDetail[];
   warnings: string[];
 }
 
@@ -72,7 +87,8 @@ export function computeSpillover(
     }
     let negMed: number[];
     let thr: number;
-    let nNeg: number;
+    let negIdx: ArrayLike<number>;
+    let negSampleId: string;
     if (unNeg && opts.unstainedId) {
       const un = opts.unstainedId;
       const uPrim = rawOf(un, c.channel);
@@ -81,7 +97,8 @@ export function computeSpillover(
         const v = rawOf(un, ch);
         return v ? medianOf(v, unNeg!.idx) : 0;
       });
-      nNeg = unNeg.idx.length;
+      negIdx = unNeg.idx;
+      negSampleId = un;
     } else {
       // internal negatives: dimmest fraction of the control in its primary channel
       const order = Array.from(idx).sort((a, b) => prim[a] - prim[b]);
@@ -91,7 +108,8 @@ export function computeSpillover(
         const v = rawOf(c.sampleId, ch);
         return v ? medianOf(v, neg) : 0;
       });
-      nNeg = neg.length;
+      negIdx = neg;
+      negSampleId = c.sampleId;
     }
     const pos: number[] = [];
     for (let i = 0; i < idx.length; i++) if (prim[idx[i]] > thr) pos.push(idx[i]);
@@ -112,6 +130,7 @@ export function computeSpillover(
     const px = pos.map((e) => prim[e]).sort((a, b) => a - b);
     const spread = (px[Math.floor(px.length * 0.9)] - px[Math.floor(px.length * 0.1)]) / Math.max(1e-9, px[px.length >> 1]);
     const useReg = method === 'regression' && pos.length >= 200 && spread > 0.4;
+    const rawRow = identity(n)[k];
     for (let j = 0; j < n; j++) {
       if (j === k) continue;
       let v = (posMed[j] - negMed[j]) / denom;
@@ -119,9 +138,10 @@ export function computeSpillover(
         const yv = rawOf(c.sampleId, channels[j]);
         if (yv) v = robustSlope(prim, yv, pos);
       }
+      rawRow[j] = Number.isFinite(v) ? v : 0;
       M[k][j] = Number.isFinite(v) ? Math.max(0, v) : 0;
     }
-    details.push({ channel: c.channel, sampleId: c.sampleId, nPos: pos.length, nNeg, threshold: thr });
+    details.push({ channel: c.channel, sampleId: c.sampleId, nPos: pos.length, nNeg: negIdx.length, threshold: thr, posIdx: Uint32Array.from(pos), negIdx: Uint32Array.from(negIdx as ArrayLike<number>), negSampleId, rawRow });
   });
   return { channels, matrix: M, details, warnings };
 }
@@ -157,12 +177,11 @@ export function robustSlope(x: Float32Array, y: Float32Array, idx: number[]): nu
   return b;
 }
 
-/** Guess the primary detector of a single-stain control from its name or from the brightest channel. */
-export function guessControlChannel(ws: Workspace, engine: Engine, sampleId: string, candidates: string[]): string | null {
+/** The detector a single-stain control's NAME points at (channel name or marker label, longest match wins), or null. */
+export function matchControlChannelByName(ws: Workspace, sampleId: string, candidates: string[]): string | null {
   const s = ws.samples.find((x) => x.id === sampleId);
   if (!s) return null;
   const name = s.name.toLowerCase().replace(/[_\s]+/g, ' ');
-  // by channel name / marker label match (longest match wins)
   let best: { ch: string; len: number } | null = null;
   for (const ch of candidates) {
     const base = ch.replace(/-[AHW]$/i, '').toLowerCase();
@@ -173,7 +192,13 @@ export function guessControlChannel(ws: Workspace, engine: Engine, sampleId: str
       }
     }
   }
-  if (best) return best.ch;
+  return best?.ch ?? null;
+}
+
+/** Guess the primary detector of a single-stain control from its name or from the brightest channel. */
+export function guessControlChannel(ws: Workspace, engine: Engine, sampleId: string, candidates: string[]): string | null {
+  const byName = matchControlChannelByName(ws, sampleId, candidates);
+  if (byName) return byName;
   // brightest relative to the others (99th percentile)
   const sd = engine.samples.get(sampleId);
   if (!sd) return null;

@@ -1959,10 +1959,25 @@ export function nanoScatterChannels(ws: Workspace, sampleIds?: string[]): { v1: 
   return { v1, v2: v2 && v2 !== v1 ? v2 : undefined };
 }
 
+/**
+ * What an empty analysis gets when files arrive: a template, when one is set up for new files (io/templates.ts, wired
+ * up in ui/App.tsx). Returns true when it took over, so no starter plots are made.
+ */
+let starterHook: ((undoKey: string) => boolean) | null = null;
+export function setStarterHook(f: ((undoKey: string) => boolean) | null) {
+  starterHook = f;
+}
+
 function ensureStarterPlots() {
   const st = useStore.getState();
   const sheet = st.ws.worksheets.find((w) => w.id === st.ui.activeSheetId) ?? st.ws.worksheets[0];
   if (!sheet || sheet.items.length || st.ws.samples.length === 0) return;
+  // an analysis with gates already (a workspace opened without plots) is not a fresh start: no template
+  try {
+    if (!st.ws.populations.length && starterHook?.(loadKey ?? 'template')) return;
+  } catch (e) {
+    console.warn('Template for new files failed', e);
+  }
   const { fsc, ssc, fl } = pickDefaultChannels(st.ws);
   const g = sheet.grid;
   const { w: W, h: H } = defaultPlotSize();

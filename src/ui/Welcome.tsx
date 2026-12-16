@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { newBlankWorkspace } from '../io/files';
 import { currentSessionInfo, deleteRecent, downloadSavedSession, listRecent, openRecent, recentBytes, restoreInterrupted, restoreSession, restoreSettled, startAutosave, type RecentMeta } from '../io/session';
+import { autoTemplateId, getTemplate, listTemplates, useTemplateForNext } from '../io/templates';
+import type { TemplateMeta } from '../core/template';
 import { DEMO_NAME, loadDemo } from '../state/demo';
 import { useStore } from '../state/store';
 import { setupFor, type ExperimentSetup } from '../core/model';
@@ -424,6 +426,7 @@ export function Welcome({ actions }: { actions: WelcomeActions }) {
                 </span>
               </div>
               <SetupPicker />
+              <TemplatePicker />
               <div className="wl-acts">
                 <button className="btn primary" onClick={newWith(actions.openFcs)} autoFocus={!cont && !demoNow}>
                   <Icon.fcs /> Open FCS files
@@ -589,6 +592,48 @@ function SetupPicker() {
           <InfoTip label="size calibration (Mie)">{SIZE_INFO}</InfoTip>
         </span>
       </fieldset>
+    </div>
+  );
+}
+
+/**
+ * The template a new analysis starts with: as soon as its files are open, its gates, plots and tables are there and
+ * the parameters are matched to the channels of those files. Preselected with the template set up for new files
+ * (Home > Templates); the choice here counts for this analysis.
+ */
+function TemplatePicker() {
+  const [list, setList] = useState<TemplateMeta[] | null>(null);
+  const [sel, setSel] = useState<string>(() => autoTemplateId() ?? '');
+  useEffect(() => {
+    void listTemplates().then((l) => {
+      setList(l);
+      // a template that is gone (deleted in another tab)
+      setSel((s) => (s && !l.some((m) => m.id === s) ? '' : s));
+    });
+  }, []);
+  if (!list || !list.length) return null;
+  const choose = (id: string) => {
+    setSel(id);
+    if (!id) useTemplateForNext(null);
+    else void getTemplate(id).then((d) => useTemplateForNext(d));
+  };
+  const m = list.find((x) => x.id === sel);
+  return (
+    <div className="wl-template">
+      <label htmlFor="wl-tpl">Template</label>
+      <select id="wl-tpl" value={sel} onChange={(e) => choose(e.target.value)}>
+        <option value="">No template</option>
+        {list.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </select>
+      <span className="hint">
+        {m
+          ? `${m.populations} gate${m.populations === 1 ? '' : 's'} and ${m.plots} plot${m.plots === 1 ? '' : 's'} are applied to the files as they open.`
+          : 'Gates and plots of an earlier analysis, applied to the new files at once.'}
+      </span>
     </div>
   );
 }

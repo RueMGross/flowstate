@@ -3982,3 +3982,128 @@ button.info-tip:focus-visible {
 .samples-pane .srow.drop-after {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
+
+/* ------------------------------------------------------------------ templates (dialog and start screen) */
+
+.tpl-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tpl-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: var(--panel);
+}
+.tpl-list li.on {
+  border-color: var(--accent-fill);
+}
+.tpl-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.tpl-ic {
+  color: var(--text-2);
+  display: flex;
+}
+.tpl-ic svg {
+  width: 20px;
+  height: 20px;
+}
+.tpl-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tpl-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tpl-meta,
+.tpl-note {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.tpl-note {
+  font-style: italic;
+}
+.tpl-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tpl-empty {
+  margin-top: 10px;
+}
+.tpl-h {
+  margin: 14px 0 2px;
+  font-size: 13px;
+}
+.tpl-map {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 34vh;
+  overflow: auto;
+}
+.tpl-map li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.tpl-map li.bad .tpl-from {
+  color: var(--warn-text);
+}
+.tpl-from {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tpl-from em {
+  color: var(--text-2);
+  font-style: normal;
+}
+.tpl-arrow {
+  color: var(--text-2);
+  text-align: center;
+}
+.wl-template {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 18px 12px 74px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.wl-template label {
+  font-weight: 600;
+}
+.wl-template select {
+  font: inherit;
+  padding: 3px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  max-width: 230px;
+}
+.wl-template .hint {
+  flex: 1 1 220px;
+}

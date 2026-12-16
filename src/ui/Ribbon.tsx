@@ -183,6 +183,14 @@ export function Ribbon({ openFcs, openFolder, openWorkspace, importGatingML }: {
               <RSm icon={<Icon.plus />} label="New analysis" onClick={() => st.setUI({ dialog: { kind: 'confirmNew' } })} title="Start a new, empty analysis (the open one is kept under Earlier analyses on the start screen)" />
             </div>
           </Group>
+          <Group label="Template">
+            <RBtn
+              icon={<Icon.layers />}
+              label="Templates"
+              onClick={() => st.setUI({ dialog: { kind: 'templates' } })}
+              title="Gating strategies with their plots and tables, kept in this browser: apply one to the open files, or have new files analysed with it automatically"
+            />
+          </Group>
           <Group label="Edit">
             <div className="rstack">
               <RSm icon={<Icon.undo />} label="Undo" onClick={st.undo} disabled={!past} title="Undo (Ctrl+Z)" />
@@ -515,7 +523,7 @@ export function Ribbon({ openFcs, openFolder, openWorkspace, importGatingML }: {
           <Group label="Workspace">
             <RBtn icon={<Icon.save />} label="Workspace" onClick={() => requestSave('json')} />
             <RBtn icon={<Icon.bundle />} label="With data" onClick={() => requestSave('bundle')} />
-            <RBtn icon={<Icon.layers />} label="Template" onClick={() => requestSave('template')} title="Gating strategy, layouts and tables without data. Open it and add new FCS files to analyse them the same way." />
+            <RBtn icon={<Icon.layers />} label="Template" onClick={() => requestSave('template')} title="Save the gating strategy, layouts and tables as a file, without data. To keep it in this browser and apply it to new files, use Home > Templates." />
           </Group>
         </>
       );

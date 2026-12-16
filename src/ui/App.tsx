@@ -5,7 +5,8 @@ import { newBlankWorkspace, openFilesInteractive } from '../io/files';
 import { restoreInterrupted, restoreSession, setAppAliveCheck, startAutosave } from '../io/session';
 import { DEMO_NAME, loadDemo } from '../state/demo';
 import { consumeNewPending, freshView, showWelcome, startNewFromWelcome, useWelcome, Welcome, welcomeAtStart } from './Welcome';
-import { addSheet, setLargeLoadPrompt, setShowPlateHook, useStore, type LargeLoadChoice, type Tool } from '../state/store';
+import { addSheet, setLargeLoadPrompt, setShowPlateHook, setStarterHook, useStore, type LargeLoadChoice, type Tool } from '../state/store';
+import { applyPendingTemplate, primeAutoTemplate } from '../io/templates';
 import { CompView } from './CompView';
 import { UnmixView } from './UnmixView';
 import { openUnmixView } from './unmix/draft';
@@ -228,6 +229,13 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.shell = mode;
   }, [mode]);
+
+  // files opened in an empty analysis are analysed with the template set up for new files, if there is one
+  useEffect(() => {
+    void primeAutoTemplate();
+    setStarterHook((key) => applyPendingTemplate(key));
+    return () => setStarterHook(null);
+  }, []);
 
   // "Show plate" of the load message: the sample panel shows the plate
   useEffect(() => {

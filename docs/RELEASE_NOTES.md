@@ -1,3 +1,24 @@
+# FlowState 0.10.7-beta
+
+**Download:** `flowstate-standalone.html` below (double-click to open; works offline).
+
+## New
+
+- Templates (Home > Templates): save the gating strategy of an analysis with its plots, statistics tables and axis
+  scales, and apply it to the next experiment. Templates are kept in this browser, can be exported as a file, and one
+  of them can be marked "For new files": opening FCS files in an empty analysis then builds the whole analysis at
+  once, gates, plots and tables included. The start screen offers the same choice before the files are opened
+- When a template is applied, its parameters are matched to the channels of the new files: by name, and by the label
+  the channel had when the template was saved, so the same panel on a cytometer that names its detectors differently
+  (SSC_1-A labelled VSSC2-A, FL1-A labelled FITC-A) lands on the right axes. The Apply dialog shows every parameter
+  with the channel it will be read from and lets it be changed; parameters the files do not have are named
+- A template can replace the gates and worksheets of the open analysis or be added to them; applying one is a single
+  undo step, together with the file load when it happens on opening
+- Compensation check with the AI assistant (Compensation tab > "Check with AI", or AI > Review > "Check compensation"):
+  FlowState finds the single-stain controls, computes the matrix and the quality numbers (stain index, residual
+  medians, spillover, condition number) itself; the assistant only reads those numbers and writes a verdict with its
+  limitations. Nothing is applied automatically
+
 # FlowState 0.10.6-beta
 
 **Download:** `flowstate-standalone.html` below (double-click to open; works offline).

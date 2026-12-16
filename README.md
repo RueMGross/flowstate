@@ -39,6 +39,7 @@ calibration; tools you do not need stay out of the way (Experiment > Setup chang
 - Auto gate: click a cluster or drag a box, tune it from tight to loose, then OK
 - Gate trees per group or per sample, copy gates between groups, adjust a gate for one sample only
 - Full undo history, autosave in the browser, workspaces you can reopen anywhere
+- Templates: save a gating strategy with its plots and tables, and have the next files analysed with it as they open
 
 <img src="docs/images/autogate.png" alt="Gating view with an auto gate preview around a cluster and a tight to loose slider" width="480">
 
@@ -150,7 +151,7 @@ Questions, bug reports and ideas: [flow@nanoscale.app](mailto:flow@nanoscale.app
 
 If FlowState helps your work, please cite it (GitHub: "Cite this repository", from `CITATION.cff`):
 
-> Groß R. FlowState: browser-based flow cytometry analysis. Version 0.10.6-beta. Institute of Molecular Virology, Ulm
+> Groß R. FlowState: browser-based flow cytometry analysis. Version 0.10.7-beta. Institute of Molecular Virology, Ulm
 > University Medical Center; 2026.
 
 Methods used: Logicle display (Parks, Roederer and Moore 2006; Moore and Parks 2012), Mie scattering of spheres and

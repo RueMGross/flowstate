@@ -22,6 +22,7 @@ import { useShellMode } from './shell';
 import { MESF_INFO, SIZE_INFO } from './calib/info';
 import { SparkIcon } from './ai/shared';
 import { SetWellDialog } from './PlateView';
+import { TemplatesDialog } from './TemplatesDialog';
 import { APP_CONTACT_EMAIL, contactMailto } from '../legal/meta';
 
 export function Dialogs() {
@@ -53,6 +54,8 @@ export function Dialogs() {
       return <ShortcutsDialog onClose={close} />;
     case 'mfiTable':
       return <MfiTableDialog onClose={close} />;
+    case 'templates':
+      return <TemplatesDialog onClose={close} />;
     case 'guide':
       return <GuideDialog onClose={close} />;
     case 'setWell':
@@ -1547,6 +1550,16 @@ const GUIDE: { icon: ReactNode; title: string; text: ReactNode; phoneText?: Reac
     text: (
       <>
         <kbd>{MOD}+S</kbd> saves the workspace (.json); <b>Save with data</b> adds the FCS files (.zip). The last session is kept in this browser and comes back when you reopen the page.
+      </>
+    ),
+  },
+  {
+    icon: <Icon.layers />,
+    title: 'Templates',
+    text: (
+      <>
+        <b>Home &gt; Templates</b> keeps a gating strategy with its plots and tables. Mark one <b>For new files</b> and the next FCS files you open in an empty
+        analysis are gated, plotted and tabulated at once; its parameters are matched to the channels of those files.
       </>
     ),
   },
